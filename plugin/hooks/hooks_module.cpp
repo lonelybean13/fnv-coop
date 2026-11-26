@@ -479,7 +479,8 @@ bool MGuestStats(const std::string&, std::string& out) {
         .set("bogusDestructible", (int64_t)nvhooks::bogusDestructibleRefs())
         .set("nullMoveControllers", (int64_t)nvhooks::nullMoveControllers())
         .set("nvmpResyncs", (int64_t)nvhooks::nvmpResyncStats().resyncs).set("nvmpAddsAbsorbed", (int64_t)nvhooks::nvmpResyncStats().addsAbsorbed)
-        .set("nvmpAddsTrimmed", (int64_t)nvhooks::nvmpResyncStats().addsTrimmed).set("nvmpResyncRemoved", (int64_t)nvhooks::nvmpResyncStats().removed);
+        .set("nvmpAddsTrimmed", (int64_t)nvhooks::nvmpResyncStats().addsTrimmed)
+        .set("nvmpAddsWrapped", (int64_t)nvhooks::nvmpResyncStats().addsWrapped).set("nvmpResyncRemoved", (int64_t)nvhooks::nvmpResyncStats().removed);
     Value rep = Value::array();
     for (const auto& r : nvhooks::repeatedLines()) {
         char b[40];

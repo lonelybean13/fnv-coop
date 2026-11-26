@@ -103,7 +103,7 @@ uint64_t nvmpItemFaults();
 void setNvmpItemGuardReport(void (*report)(const char*));
 // NV:MP's NPC inventory resyncs (RemoveAllItems + AddItems) done incrementally (engine_hooks.cpp): call once per frame to finish them.
 void tickNvmpResync();
-struct NvmpResyncStats { uint64_t resyncs = 0, addsAbsorbed = 0, addsTrimmed = 0, removed = 0; };   // removed: item units
+struct NvmpResyncStats { uint64_t resyncs = 0, addsAbsorbed = 0, addsTrimmed = 0, removed = 0, addsWrapped = 0; };   // removed: item units; addsWrapped: negative 16-bit counts dropped
 NvmpResyncStats nvmpResyncStats();
 // Full item counts (base container + changes) of every plain item `ref` holds: (item refID, count).
 std::vector<std::pair<uint32_t, int>> heldItemCounts(void* ref);

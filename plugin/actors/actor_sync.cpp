@@ -941,6 +941,7 @@ void ActorSync::onDeath(const Envelope& e, const MDeath& m) {
         relay(e, e.src);
     }
     if (!deathEvents_.insert(m.eventId).second) return;   // duplicate delivery
+    while (deathEvents_.size() > 4096) deathEvents_.erase(deathEvents_.begin());   // applyDeath ignores an actor already dead anyway
     applyDeath(*r, true);
 }
 

@@ -1297,7 +1297,12 @@ struct AddState { int base = 0, desired = 0, forwarded = 0; };   // base: units 
 struct AddBatch { ULONGLONG last = 0, first = 0; std::map<void*, AddState> items; };
 std::map<uint32_t, AddBatch> g_addBatches;
 constexpr ULONGLONG kAddBatchGapMs = 1000;
-uint64_t g_addsAbsorbed = 0, g_addsTrimmed = 0;
+uint64_t g_addsAbsorbed = 0, g_addsTrimmed = 0, g_addsWrapped = 0;
+// NV:MP sends an inventory entry's count as 16 bits. An entry that takes units away from the NPC's base container (a negative count in
+// the game's change list) arrives wrapped: Cerberus' energy cells 2026-11-17 came as x7 plus x65527 (-9), and the game added 65527
+// cells, then 65527 more at each later update (131068 in a test). Real NPC stacks never reach 32768, so such a count is that negative
+// entry: it is dropped, and the update's other adds still bring the NPC to the game's own total.
+constexpr UInt32 kWrappedCountMin = 0x8000, kWrappedCountMax = 0xFFFF;
 std::vector<NvmpResync> g_resyncs;
 uint64_t g_resyncsStarted = 0, g_resyncRemoved = 0;
 int g_resyncFlushing = 0;
@@ -1396,6 +1401,16 @@ void* __fastcall h_ActorAddItem(void* actor, void*, void* item, void* extra, UIn
     const uint32_t id = refIdOf(actor);
     if (!item || count == 0 || count > 0x7FFFFFFF || isPlayer(actor) || (id >> 24) == 0xFFu || !calledByNvmp(_ReturnAddress()))
         return o_ActorAddItem(actor, item, extra, count);
+    if (count >= kWrappedCountMin && count <= kWrappedCountMax) {
+        ++g_addsWrapped;
+        if (g_igReport && (resyncLogOn() || g_addsWrapped <= 10)) {
+            char buf[200];
+            _snprintf_s(buf, sizeof buf, _TRUNCATE, "hooks: NV:MP AddItem %08X item %08X x%u is a negative entry (%d) read as unsigned: not added",
+                        id, refIdOf(item), count, static_cast<int>(static_cast<int16_t>(count)));
+            g_igReport(buf);
+        }
+        return nullptr;
+    }
     const ULONGLONG now = GetTickCount64();
     AddBatch& batch = g_addBatches[id];
     if (now - batch.last > kAddBatchGapMs) { batch.items.clear(); batch.first = now; }   // a new update
@@ -2284,13 +2299,21 @@ void tickNvmpResync() {
         g_resyncs.erase(g_resyncs.begin() + i);
         flushResync(r);
     }
+    // An NPC's batch only matters until its update is over (the next add after kAddBatchGapMs starts afresh) and its resync is flushed;
+    // without this, every NPC NV:MP ever updated kept its item map for the whole session.
+    static ULONGLONG lastPrune = 0;
+    if (now - lastPrune < 5000) return;
+    lastPrune = now;
+    for (auto it = g_addBatches.begin(); it != g_addBatches.end();)
+        if (now - it->second.last > kAddBatchGapMs + kResyncSettleMs + 5000 && !pendingResync(it->first)) it = g_addBatches.erase(it);
+        else ++it;
 }
 std::vector<std::pair<uint32_t, int>> heldItemCounts(void* ref) {
     std::vector<std::pair<uint32_t, int>> out;
     for (auto& [f, n] : heldItems(ref)) out.emplace_back(refIdOf(f), n);
     return out;
 }
-NvmpResyncStats nvmpResyncStats() { return {g_resyncsStarted, g_addsAbsorbed, g_addsTrimmed, g_resyncRemoved}; }
+NvmpResyncStats nvmpResyncStats() { return {g_resyncsStarted, g_addsAbsorbed, g_addsTrimmed, g_resyncRemoved, g_addsWrapped}; }
 uint64_t bogusDestructibleRefs() { return static_cast<uint64_t>(g_bogusDestructible); }
 uint64_t nullMoveControllers() { return static_cast<uint64_t>(g_nullMoveCtrl); }
 void setNvmpItemGuardReport(void (*report)(const char*)) { g_igReport = report; }
